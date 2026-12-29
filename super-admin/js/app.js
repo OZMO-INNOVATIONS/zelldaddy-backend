@@ -112,12 +112,13 @@ function badge(status) {
   return `<span class="badge ${cls}">${esc(String(status ?? '—').replace(/_/g, ' '))}</span>`;
 }
 
-function toast(msg) {
+function toast(msg, isError = false) {
   const el = $('#toast');
   el.textContent = msg;
+  el.classList.toggle('error', isError);
   el.classList.add('show');
   clearTimeout(window.__toastTimer);
-  window.__toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
+  window.__toastTimer = setTimeout(() => el.classList.remove('show'), isError ? 4500 : 2800);
 }
 
 function openDrawer(title, html) {
@@ -669,9 +670,13 @@ document.addEventListener('click', async (e) => {
     const target = userAction.dataset.target;
     const status = userAction.dataset.userAction;
     if (!confirm(`Change user status to "${status}"?`)) return;
-    await api.updateUserStatus(target, status, `Updated via Super Admin UI`);
-    toast(`User status updated to ${status}`);
-    openUserDetailDrawer(target);
+    try {
+      await api.updateUserStatus(target, status, `Updated via Super Admin UI`);
+      toast(`User status updated to ${status}`);
+      openUserDetailDrawer(target);
+    } catch (err) {
+      toast(`${err.code ? `[${err.code}] ` : ''}${err.message}`, true);
+    }
     return;
   }
 
@@ -680,9 +685,13 @@ document.addEventListener('click', async (e) => {
     const id = modBtn.dataset.modListing;
     const status = modBtn.dataset.status;
     if (!confirm(`Set listing status to "${status}"?`)) return;
-    await api.moderateListing(id, status, `Moderated via Super Admin UI`);
-    toast(`Listing marked ${status}`);
-    renderRoute('listings');
+    try {
+      await api.moderateListing(id, status, `Moderated via Super Admin UI`);
+      toast(`Listing marked ${status}`);
+      renderRoute('listings');
+    } catch (err) {
+      toast(`${err.code ? `[${err.code}] ` : ''}${err.message}`, true);
+    }
     return;
   }
 
@@ -721,9 +730,13 @@ document.addEventListener('click', async (e) => {
     const bucket = delFile.dataset.delBucket;
     const path = delFile.dataset.delFile;
     if (!confirm(`Permanently delete ${bucket}/${path}?`)) return;
-    await api.storageDeleteFile(bucket, path);
-    toast('File deleted');
-    closeDrawer();
+    try {
+      await api.storageDeleteFile(bucket, path);
+      toast('File deleted');
+      closeDrawer();
+    } catch (err) {
+      toast(`${err.code ? `[${err.code}] ` : ''}${err.message}`, true);
+    }
     return;
   }
 
@@ -773,7 +786,10 @@ $('#loginForm').addEventListener('submit', async (e) => {
     checkSystemStatus();
     renderRoute(window.location.hash.replace('#', '') || 'dashboard');
   } catch (err) {
-    errEl.textContent = err.message || 'Sign in failed';
+    const meta = [err.status ? `HTTP ${err.status}` : '', err.code || '', err.requestId ? `Ref: ${err.requestId}` : '']
+      .filter(Boolean)
+      .join(' · ');
+    errEl.innerHTML = `<strong>${esc(err.message || 'Sign in failed')}</strong>${meta ? `<div style="margin-top:4px; opacity:0.8; font-size:11.5px;">${esc(meta)}</div>` : ''}`;
     errEl.style.display = 'block';
   }
 });

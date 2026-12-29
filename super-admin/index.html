@@ -25,7 +25,7 @@
       <form id="loginForm">
         <div class="field">
           <label for="apiBaseInput">Backend API Base URL</label>
-          <input id="apiBaseInput" class="input" type="url" value="http://localhost:3000/api/v1" required />
+          <input id="apiBaseInput" class="input" type="url" value="https://zelldaddy-backend.vercel.app/api/v1" required />
         </div>
         <div class="field">
           <label for="loginEmail">Admin Email</label>
@@ -35,7 +35,7 @@
           <label for="loginPassword">Password</label>
           <input id="loginPassword" class="input" type="password" placeholder="••••••••" required />
         </div>
-        <div id="loginError" style="color: var(--danger); font-size: 12.5px; margin-bottom: 12px; display: none;"></div>
+        <div id="loginError" class="alert-error" role="alert" style="display: none;"></div>
         <button id="loginBtn" class="btn btn-primary" style="width: 100%; justify-content: center; padding: 10px;" type="submit">
           Sign In
         </button>

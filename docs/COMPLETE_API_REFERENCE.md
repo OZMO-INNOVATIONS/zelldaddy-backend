@@ -1,10 +1,10 @@
 # ZellDaddy — Complete App Integration API Reference
 
 **Version:** `1.0.0`  
+**Base URL (Production — Vercel):** `https://zelldaddy-backend.vercel.app/api/v1`  
 **Base URL (Local):** `http://localhost:3000/api/v1`  
-**Base URL (Production — Render):** `https://<your-render-service>.onrender.com/api/v1`  
-**Swagger UI:** `https://<your-render-service>.onrender.com/docs`  
-**WebSocket URL (Chat):** `wss://<your-render-service>.onrender.com/ws/chat`
+**Swagger UI:** `https://zelldaddy-backend.vercel.app/docs`  
+**WebSocket URL (Chat):** Use **Supabase Realtime** (or Render/Fluid Compute `wss://...`)
 
 Use this single API reference for **Flutter (Android & iOS)**, **Web (Vercel)**, and the **Super Admin Panel**.
 
