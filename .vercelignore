@@ -1,0 +1,20 @@
+# Secrets & local env
+.env
+.env.*
+!.env.example
+
+# Build & local caches
+dist
+node_modules
+.DS_Store
+*.log
+
+# Non-runtime directories
+docs
+tests
+supabase
+super-admin
+scripts
+openapi
+render.yaml
+Dockerfile

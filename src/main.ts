@@ -9,14 +9,16 @@ import cors from '@fastify/cors';
 import { AppModule } from './app.module';
 import { logger } from './common/logger';
 
-async function bootstrap() {
+let cachedServer: any = null;
+
+export async function createApp(): Promise<NestFastifyApplication> {
   const fastifyAdapter = new FastifyAdapter({
     logger: false,
     trustProxy: true,
     bodyLimit: 2 * 1024 * 1024,
   });
 
-  // NestJS built-in rawBody: true populates req.rawBody for Razorpay webhook HMAC verification
+  // NestJS `{ rawBody: true }` automatically captures req.rawBody for Razorpay webhook verification.
   const app = await NestFactory.create<NestFastifyApplication>(AppModule, fastifyAdapter, {
     rawBody: true,
   });
@@ -45,7 +47,7 @@ async function bootstrap() {
 
   const swaggerConfig = new DocumentBuilder()
     .setTitle('ZellDaddy Marketplace API')
-    .setDescription('Production REST & WebSocket API hosted on Render with Supabase PostgreSQL + PostGIS')
+    .setDescription('Production REST & WebSocket API backed by Supabase PostgreSQL + PostGIS')
     .setVersion('1.0.0')
     .addBearerAuth()
     .build();
@@ -53,13 +55,30 @@ async function bootstrap() {
   SwaggerModule.setup('docs', app, document);
 
   app.enableShutdownHooks();
-
-  const port = Number(process.env.PORT ?? 3000);
-  await app.listen(port, '0.0.0.0');
-  logger.info({ port, docs: `/docs`, health: `/api/v1/health` }, 'ZellDaddy backend started');
+  return app;
 }
 
-bootstrap().catch((err) => {
-  logger.error({ err: String(err) }, 'Fatal startup error');
-  process.exit(1);
-});
+// Vercel Serverless Function entrypoint
+export default async function handler(req: any, res: any) {
+  if (!cachedServer) {
+    const app = await createApp();
+    await app.init();
+    cachedServer = app.getHttpAdapter().getInstance();
+    await cachedServer.ready();
+  }
+  cachedServer.server.emit('request', req, res);
+}
+
+// Local / Render persistent server startup
+if (!process.env.VERCEL) {
+  createApp()
+    .then(async (app) => {
+      const port = Number(process.env.PORT ?? 3000);
+      await app.listen(port, '0.0.0.0');
+      logger.info({ port, docs: `/docs`, health: `/api/v1/health` }, 'ZellDaddy backend started');
+    })
+    .catch((err) => {
+      logger.error({ err: String(err) }, 'Fatal startup error');
+      process.exit(1);
+    });
+}

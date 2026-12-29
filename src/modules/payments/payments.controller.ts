@@ -52,7 +52,8 @@ export class PaymentsController {
     @Headers('x-razorpay-signature') sig: string,
     @Headers('x-razorpay-event-id') eventId?: string,
   ) {
-    const rawBody = (req as any).rawBody ?? JSON.stringify(req.body ?? {});
+    const raw = (req as any).rawBody;
+    const rawBody = Buffer.isBuffer(raw) ? raw.toString('utf8') : (raw ?? JSON.stringify(req.body ?? {}));
     return this.payments.handleWebhook(rawBody, sig ?? '', eventId);
   }
 

@@ -34,6 +34,7 @@ test('All required NestJS domain modules are implemented', () => {
     'offers',
     'notifications',
     'reports',
+    'exchanges',
     'media',
     'admin',
     'super-admin',

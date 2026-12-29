@@ -18,6 +18,7 @@ import { ChatModule } from './modules/chat/chat.module';
 import { OffersModule } from './modules/offers/offers.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { ReportsModule } from './modules/reports/reports.module';
+import { ExchangesModule } from './modules/exchanges/exchanges.module';
 import { MediaModule } from './modules/media/media.module';
 import { AdminModule } from './modules/admin/admin.module';
 import { SuperAdminModule } from './modules/super-admin/super-admin.module';
@@ -45,6 +46,7 @@ import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
     OffersModule,
     NotificationsModule,
     ReportsModule,
+    ExchangesModule,
     MediaModule,
     AdminModule,
     SuperAdminModule,

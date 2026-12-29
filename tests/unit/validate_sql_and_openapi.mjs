@@ -7,11 +7,11 @@ const root = process.cwd();
 const migrationsDir = path.join(root, 'supabase', 'migrations');
 const functionsDir = path.join(root, 'supabase', 'functions');
 
-test('All 9 migrations exist in sequential order', () => {
+test('All 10 migrations exist in sequential order', () => {
   const files = fs.readdirSync(migrationsDir).filter((f) => f.endsWith('.sql')).sort();
-  assert.equal(files.length, 9);
+  assert.equal(files.length, 10);
   assert.match(files[0], /^20261229000001_/);
-  assert.match(files[8], /^20261229000009_/);
+  assert.match(files[9], /^20261230000010_/);
 });
 
 test('Public detail, seller profile, and chat list RPCs exist (no RLS join leak)', () => {
