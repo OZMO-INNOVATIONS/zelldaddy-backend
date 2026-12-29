@@ -58,22 +58,31 @@ export async function createApp(): Promise<NestFastifyApplication> {
     rawBody: true,
   });
 
-  await app.register(helmet as any, { contentSecurityPolicy: false });
-  await app.register(compress as any);
-  await app.register(cors as any, {
-    origin: (origin: string | undefined, cb: (err: Error | null, allow: boolean) => void) => {
-      cb(null, isOriginAllowed(origin));
-    },
-    credentials: true,
-    methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
-    allowedHeaders: [
-      'Content-Type',
-      'Authorization',
-      'X-Requested-With',
-      'X-Idempotency-Key',
-      'X-Razorpay-Signature',
-    ],
-  });
+  try {
+    await app.register(helmet as any, { contentSecurityPolicy: false });
+  } catch (err) {
+    logger.warn({ err: String(err) }, 'Helmet registration skipped');
+  }
+
+  // Only register @fastify/compress & @fastify/cors on persistent servers;
+  // Vercel handles compression at edge and handler() sets CORS headers directly.
+  if (!process.env.VERCEL) {
+    await app.register(compress as any);
+    await app.register(cors as any, {
+      origin: (origin: string | undefined, cb: (err: Error | null, allow: boolean) => void) => {
+        cb(null, isOriginAllowed(origin));
+      },
+      credentials: true,
+      methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
+      allowedHeaders: [
+        'Content-Type',
+        'Authorization',
+        'X-Requested-With',
+        'X-Idempotency-Key',
+        'X-Razorpay-Signature',
+      ],
+    });
+  }
 
   app.setGlobalPrefix('api/v1');
   app.useGlobalPipes(
@@ -133,22 +142,41 @@ export default async function handler(req: any, res: any) {
 
   try {
     const server = await getServer();
-    server.server.emit('request', req, res);
+    const rawBody =
+      req.body !== undefined
+        ? typeof req.body === 'string' || Buffer.isBuffer(req.body)
+          ? req.body
+          : JSON.stringify(req.body)
+        : undefined;
+
+    // Fastify inject works reliably with any Vercel/Node req/res wrapper
+    const response = await server.inject({
+      method: req.method,
+      url: req.url,
+      headers: req.headers,
+      payload: rawBody,
+    });
+
+    res.statusCode = response.statusCode;
+    for (const [key, value] of Object.entries(response.headers)) {
+      if (value !== undefined && key.toLowerCase() !== 'transfer-encoding') {
+        res.setHeader(key, value as any);
+      }
+    }
+    applyCorsHeaders(req, res);
+    res.end(response.rawPayload);
   } catch (err) {
-    logger.error({ err: String(err), url: req.url }, 'Vercel handler bootstrap error');
+    const errMsg = err instanceof Error ? err.message : String(err);
+    logger.error({ err: errMsg, url: req.url }, 'Vercel handler bootstrap error');
     res.statusCode = 500;
     res.setHeader('Content-Type', 'application/json');
     res.end(
       JSON.stringify({
         success: false,
-        message: 'Backend initialization failed',
+        message: `Backend initialization failed: ${errMsg}`,
         error: {
           code: 'INTERNAL_SERVER_ERROR',
-          details: [
-            {
-              message: err instanceof Error ? err.message : String(err),
-            },
-          ],
+          details: [{ message: errMsg }],
         },
         meta: {
           request_id: String(req.headers?.['x-vercel-id'] ?? 'init-error'),
