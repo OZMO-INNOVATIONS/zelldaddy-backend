@@ -58,3 +58,9 @@ test('No hardcoded secrets in src/', () => {
   };
   scan(path.join(root, 'src'));
 });
+
+test('path-to-regexp is pinned to CommonJS-compatible 8.x override for Vercel', () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+  assert.equal(pkg.overrides?.['path-to-regexp'], '8.4.2');
+  assert.equal(pkg.engines?.node, '22.x');
+});
