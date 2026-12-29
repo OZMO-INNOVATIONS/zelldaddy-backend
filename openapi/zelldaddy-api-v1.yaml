@@ -1,0 +1,243 @@
+openapi: 3.1.0
+info:
+  title: ZellDaddy Marketplace API (Supabase Backend)
+  version: 1.0.0
+  description: |
+    Logical `/api/v1` contract mapping to Supabase Auth, PostgREST, PostgreSQL RPCs,
+    and Supabase Edge Functions. All Edge Functions return the standard envelope:
+    `{ success: true, data, meta }` or `{ success: false, error: { code, message, details } }`.
+servers:
+  - url: https://<project-ref>.supabase.co
+    description: Supabase Production Project
+  - url: http://127.0.0.1:54321
+    description: Local Supabase CLI
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    razorpayWebhook:
+      type: apiKey
+      in: header
+      name: x-razorpay-signature
+  schemas:
+    SuccessEnvelope:
+      type: object
+      required: [success, data, meta]
+      properties:
+        success: { type: boolean, const: true }
+        data: { type: object }
+        meta: { type: object }
+    ErrorEnvelope:
+      type: object
+      required: [success, error]
+      properties:
+        success: { type: boolean, const: false }
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string }
+            message: { type: string }
+            details: { type: object }
+
+security:
+  - bearerAuth: []
+
+paths:
+  /rest/v1/rpc/get_home_feed:
+    post:
+      summary: Consolidated home feed (Near You, Fresh Deals, Popular, Under ₹1,000, Trusted Sellers, Featured)
+      security: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                p_lat: { type: number }
+                p_lng: { type: number }
+                p_radius_km: { type: integer, enum: [5, 10, 20, 50, 100], default: 20 }
+                p_section_limit: { type: integer, default: 12, maximum: 30 }
+      responses:
+        "200":
+          description: Consolidated home feed sections
+
+  /rest/v1/rpc/search_listings:
+    post:
+      summary: Search and filter active listings with PostGIS distance and cursor pagination
+      security: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                p_query: { type: string }
+                p_category_id: { type: string, format: uuid }
+                p_subcategory_id: { type: string, format: uuid }
+                p_min_price_paise: { type: integer }
+                p_max_price_paise: { type: integer }
+                p_condition: { type: string, enum: [brand_new, like_new, good, fair, for_parts] }
+                p_verified_only: { type: boolean }
+                p_city: { type: string }
+                p_lat: { type: number }
+                p_lng: { type: number }
+                p_radius_km: { type: integer, enum: [5, 10, 20, 50, 100] }
+                p_sort: { type: string, enum: [newest, price_asc, price_desc, distance, popular] }
+                p_cursor_created_at: { type: string, format: date-time }
+                p_cursor_id: { type: string, format: uuid }
+                p_limit: { type: integer, default: 20, maximum: 50 }
+      responses:
+        "200":
+          description: Paginated listings with next_cursor
+
+  /rest/v1/rpc/create_listing_atomic:
+    post:
+      summary: Atomically create a listing (first free entitlement locked with FOR UPDATE)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [p_title, p_category_id, p_price_paise, p_lat, p_lng]
+              properties:
+                p_title: { type: string, minLength: 3, maxLength: 140 }
+                p_description: { type: string, maxLength: 4000 }
+                p_category_id: { type: string, format: uuid }
+                p_subcategory_id: { type: string, format: uuid }
+                p_price_paise: { type: integer, minimum: 0 }
+                p_lat: { type: number }
+                p_lng: { type: number }
+                p_images: { type: array, maxItems: 10, items: { type: object } }
+      responses:
+        "200":
+          description: Listing created (active if free, pending_payment if paid)
+
+  /rest/v1/rpc/transition_listing_status:
+    post:
+      summary: Mark listing sold, pause, or resume (validated seller transition)
+      responses:
+        "200":
+          description: Status transitioned
+
+  /rest/v1/rpc/start_or_get_chat:
+    post:
+      summary: Return existing conversation for listing+buyer or create one
+      responses:
+        "200":
+          description: Conversation row
+
+  /rest/v1/rpc/send_message:
+    post:
+      summary: Idempotent message send with preview and unread count update
+      responses:
+        "200":
+          description: Persisted message row
+
+  /rest/v1/rpc/mark_conversation_read:
+    post:
+      summary: Mark conversation read and reset participant unread counter
+      responses:
+        "200":
+          description: Marked read
+
+  /rest/v1/rpc/create_offer:
+    post:
+      summary: Create an offer and linked offer message atomically
+      responses:
+        "200":
+          description: Created offer
+
+  /rest/v1/rpc/respond_to_offer:
+    post:
+      summary: Accept, decline, or counter an offer (recipient only)
+      responses:
+        "200":
+          description: Offer updated
+
+  /rest/v1/rpc/get_admin_dashboard:
+    post:
+      summary: Super Admin dashboard metrics (admin role verified server-side)
+      responses:
+        "200":
+          description: Dashboard metrics snapshot
+
+  /functions/v1/create-payment-order:
+    post:
+      summary: Create idempotent Razorpay order using server-side fee from platform_settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [purpose, listing_id]
+              properties:
+                purpose: { type: string, enum: [listing_fee, listing_boost] }
+                listing_id: { type: string, format: uuid }
+                idempotency_key: { type: string }
+      responses:
+        "201":
+          description: Created Razorpay order
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SuccessEnvelope" }
+
+  /functions/v1/verify-payment:
+    post:
+      summary: Verify Razorpay checkout signature and atomically settle order
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [razorpay_order_id, razorpay_payment_id, razorpay_signature]
+              properties:
+                razorpay_order_id: { type: string }
+                razorpay_payment_id: { type: string }
+                razorpay_signature: { type: string }
+      responses:
+        "200":
+          description: Verified and settled payment
+
+  /functions/v1/razorpay-webhook:
+    post:
+      summary: Razorpay webhook handler (HMAC-SHA256 verified on raw body)
+      security:
+        - razorpayWebhook: []
+      responses:
+        "200":
+          description: Event processed or duplicate ignored
+
+  /functions/v1/process-refund:
+    post:
+      summary: Initiate Razorpay refund (finance / super_admin only)
+      responses:
+        "200":
+          description: Refund processed
+
+  /functions/v1/send-notification:
+    post:
+      summary: Persist notification and dispatch FCM HTTP v1 push (admin only)
+      responses:
+        "200":
+          description: Notification queued
+
+  /functions/v1/admin-actions:
+    post:
+      summary: Privileged moderation actions with immutable audit logging
+      responses:
+        "200":
+          description: Action applied
+
+  /functions/v1/delete-account:
+    delete:
+      summary: Deactivate listings, anonymize profile, and delete auth user
+      responses:
+        "200":
+          description: Account deleted

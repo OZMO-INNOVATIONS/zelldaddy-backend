@@ -1,0 +1,24 @@
+# Environment & secrets
+.env
+.env.*
+!.env.example
+supabase/.env
+supabase/.temp/
+supabase/.branches/
+
+# OS & editor
+.DS_Store
+*.log
+*.swp
+.vscode/
+.idea/
+
+# Dependencies & build
+node_modules/
+dist/
+build/
+coverage/
+
+# Flutter
+flutter_integration/.dart_tool/
+flutter_integration/build/
