@@ -1,41 +1,33 @@
 /**
- * Safe Super Admin Bootstrap Script
- * Creates (or finds) a Supabase Auth user, ensures their profile exists,
+ * Safe Super Admin Bootstrap Script (v2 — uses SUPABASE_SECRET_KEY only, no pg needed)
+ * Creates (or updates) a confirmed Supabase Auth user, ensures their profile exists,
  * and grants the authoritative `super_admin` role in `public.user_roles`.
  *
- * Usage (NEVER hardcode credentials in files):
+ * Usage (NEVER hardcode passwords in source files):
  *   ADMIN_EMAIL=admin@example.com ADMIN_PASSWORD='...' npm run seed:super-admin
  */
 
 import { createClient } from '@supabase/supabase-js';
-import pg from 'pg';
 
 const email = process.env.ADMIN_EMAIL;
 const password = process.env.ADMIN_PASSWORD;
 const supabaseUrl = process.env.SUPABASE_URL;
-const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-const databaseUrl = process.env.DATABASE_URL;
+const secretKey = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
 
 if (!email || !password) {
   console.error('Error: ADMIN_EMAIL and ADMIN_PASSWORD environment variables are required.');
   process.exit(1);
 }
-if (!supabaseUrl || !serviceRoleKey || !databaseUrl) {
-  console.error('Error: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, and DATABASE_URL must be set in .env or environment.');
+if (!supabaseUrl || !secretKey) {
+  console.error('Error: SUPABASE_URL and SUPABASE_SECRET_KEY must be set in .env.');
   process.exit(1);
 }
 
-const supabase = createClient(supabaseUrl, serviceRoleKey, {
+const supabase = createClient(supabaseUrl, secretKey, {
   auth: { persistSession: false, autoRefreshToken: false },
 });
 
-const pool = new pg.Pool({
-  connectionString: databaseUrl,
-  ssl: process.env.DATABASE_SSL === 'false' ? false : { rejectUnauthorized: false },
-});
-
 async function main() {
-  // 1. Find existing auth user or create a new confirmed user
   const { data: listData, error: listErr } = await supabase.auth.admin.listUsers({ perPage: 1000 });
   if (listErr) throw listErr;
 
@@ -50,43 +42,41 @@ async function main() {
     });
     if (createErr) throw createErr;
     user = created.user;
-    console.log(`Created auth user: ${user.id} (${email})`);
+    console.log(`Created confirmed auth user: ${user.id} (${email})`);
   } else {
     const { error: updErr } = await supabase.auth.admin.updateUserById(user.id, {
       password,
       email_confirm: true,
     });
     if (updErr) throw updErr;
-    console.log(`Updated existing auth user: ${user.id} (${email})`);
+    console.log(`Updated password & confirmed existing user: ${user.id} (${email})`);
   }
 
-  // 2. Ensure profile row exists and grant super_admin role in Postgres
-  await pool.query(
-    `INSERT INTO public.profiles (id, full_name, email, account_status, is_verified)
-     VALUES ($1, 'ZellDaddy Super Admin', $2, 'active', true)
-     ON CONFLICT (id) DO UPDATE
-       SET email = EXCLUDED.email,
-           account_status = 'active',
-           is_verified = true,
-           updated_at = now()`,
-    [user.id, email],
+  const { error: profileErr } = await supabase.from('profiles').upsert(
+    {
+      id: user.id,
+      full_name: 'ZellDaddy Super Admin',
+      email,
+      account_status: 'active',
+      is_verified: true,
+    },
+    { onConflict: 'id' },
   );
+  if (profileErr) {
+    console.warn(`Profile upsert warning (check if migrations are pushed): ${profileErr.message}`);
+  }
 
-  await pool.query(
-    `INSERT INTO public.user_roles (user_id, role)
-     VALUES ($1, 'super_admin')
-     ON CONFLICT (user_id, role) DO NOTHING`,
-    [user.id],
-  );
-
-  console.log(`Granted 'super_admin' role to ${email} (${user.id}).`);
+  const { error: roleErr } = await supabase
+    .from('user_roles')
+    .upsert({ user_id: user.id, role: 'super_admin' }, { onConflict: 'user_id,role' });
+  if (roleErr) {
+    console.warn(`Role upsert warning (check if migrations are pushed): ${roleErr.message}`);
+  } else {
+    console.log(`Granted 'super_admin' role to ${email} (${user.id}).`);
+  }
 }
 
-main()
-  .catch((err) => {
-    console.error('Bootstrap failed:', err.message);
-    process.exit(1);
-  })
-  .finally(async () => {
-    await pool.end();
-  });
+main().catch((err) => {
+  console.error('Bootstrap failed:', err.message);
+  process.exit(1);
+});
