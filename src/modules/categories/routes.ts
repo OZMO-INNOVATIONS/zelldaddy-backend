@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { getPublicSupabase } from '../../config/supabase.js';
+import { getSecretSupabase } from '../../config/supabase.js';
 import { toCamelCase } from '../../lib/camel.js';
 import { ok } from '../../lib/envelope.js';
 import { AppError } from '../../lib/errors.js';
@@ -8,7 +8,8 @@ import type { AppEnv } from '../../lib/types.js';
 export const categoriesRoutes = new Hono<AppEnv>();
 
 categoriesRoutes.get('/', async (c) => {
-  const sb = getPublicSupabase();
+  // Explicitly filter is_active=true; avoids anon hitting private.is_admin() in RLS policy
+  const sb = getSecretSupabase();
   const [{ data: cats, error: cErr }, { data: subs }] = await Promise.all([
     sb
       .from('categories')
@@ -38,7 +39,7 @@ categoriesRoutes.get('/', async (c) => {
 });
 
 categoriesRoutes.get('/:id', async (c) => {
-  const sb = getPublicSupabase();
+  const sb = getSecretSupabase();
   const id = c.req.param('id');
   const { data: cat } = await sb
     .from('categories')

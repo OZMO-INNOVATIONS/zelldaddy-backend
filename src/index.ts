@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { getPublicSupabase, isSupabaseConfigured } from './config/supabase.js';
+import { getSecretSupabase, isSupabaseConfigured } from './config/supabase.js';
 import { toCamelCase } from './lib/camel.js';
 import { fail, ok } from './lib/envelope.js';
 import { AppError } from './lib/errors.js';
@@ -49,7 +49,7 @@ api.get('/health', async (c) => {
 });
 
 api.get('/settings/public', async (c) => {
-  const sb = getPublicSupabase();
+  const sb = getSecretSupabase();
   const { data } = await sb
     .from('platform_settings')
     .select('key, value')
